@@ -1,0 +1,68 @@
+ ################################
+#	Oraakkeli tcl v2.0       #
+#      By: boubbin @ #Tcl.fi     #
+ ################################
+
+################################
+#
+# Conf
+#
+# Kanavat joissa kyselyt ovat sallittu (j‰t‰ tyhj‰ksi jos kaikissa)
+set oraakkeli(kanavat) ""
+#
+# Kanavat joissa kysely ei ole sallittu
+set oraakkeli(kanavatei) "#help #help.script"
+#
+# Komennot/Komento jolla skripti aktiovituu
+set oraakkeli(binds) "!oraakkeli .oraakkeli -oraakkeli"
+#
+# Kuka k‰ytt‰‰?
+# 1 = vain opit (@ tai +o)
+# 2 = voicet ja opit (@,+o,+ tai +v)
+# 3 = VAIN +f flagilliset
+# 4 = kuka vain
+set oraakkeli(kuka) "4"
+#
+# Kuinka kauan vastausta sivustolta odotetaan (sekunneissa) ?
+set oraakkeli(timeout) "5"
+#
+# Vastaus l‰htee
+# 1 = kanavalle
+# 2 = privaan
+set oraakkeli(vastaus) "1"
+#
+###############################
+
+
+package require http
+foreach i $oraakkeli(binds) {catch {bind pub - $i pub:oraakkeli}}
+
+proc pub:oraakkeli {nick host hand chan text} {
+ global oraakkeli
+ if {$oraakkeli(kanavat)!=""&&[lsearch [strlwr $chan] [strlwr $oraakkeli(kanavat)]]!="-1"} {return 0}
+ if {[lsearch [strlwr $oraakkeli(kanavatei)] [strlwr $chan]]!="-1"} {return 0}
+ if {$oraakkeli(kuka)==1&&!([isop $nick $chan]||[matchattr $hand o|o $chan])} {
+  return 0
+ } elseif {$oraakkeli(kuka)==2&&!([isop $nick $chan]||[isvoice $nick $chan]||[matchattr $hand vo|vo $chan])} {
+  return 0
+ } elseif {$oraakkeli(kuka)==3&&![matchattr $hand f|f $chan]} {
+  return 0
+ }
+ set url "http://www.lintukoto.net/viihde/oraakkeli/index.php?"
+ if {[llength $text]<1} {putnotc $nick "K‰yttˆ: !oraakkeli <kysymys>"; return 0}
+ #set kysymys [string map {" " +} $text]
+ putlog $text
+ set kysymys [http::formatQuery "kysymys" $text]
+ append kysymys "&html"; append url $kysymys
+ set token [http::config -useragent Mozilla]
+ putlog "$url <> [expr $oraakkeli(timeout)*1000]"
+ set token [http::geturl $url -timeout [expr $oraakkeli(timeout)*1000]]
+ upvar #0 $token state
+ if {$state(status)=="timeout"} {
+  putmsg $chan "Oraakkeli ei vastaa.. (socket timeout)"
+  return 0
+ }
+ #upvar #0 $token state
+ set vastaus [string trim $state(body)]
+ if {$oraakkeli(vastaus)==1} {putmsg $chan "$nick: $vastaus"} {putmsg $nick $vastaus}
+}
